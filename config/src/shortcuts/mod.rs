@@ -99,9 +99,34 @@ impl Config {
 }
 
 /// A map of defined key [Binding]s and their triggerable [Action]s
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-#[serde(transparent)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shortcuts(pub HashMap<Binding, Action>);
+
+impl Serialize for Shortcuts {
+    /// Serializes entries in a deterministic order.
+    ///
+    /// `HashMap` iterates in an arbitrary order, which would otherwise
+    /// reshuffle the stored config on every write and make diffs noisy.
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let mut entries: Vec<(&Binding, &Action)> = self.0.iter().collect();
+        entries.sort_by_cached_key(|(binding, _)| {
+            let m = &binding.modifiers;
+            (
+                m.logo,
+                m.ctrl,
+                m.alt,
+                m.shift,
+                binding.key.map(|k| k.raw()),
+                binding.keycode,
+                binding.description.clone(),
+            )
+        });
+        serializer.collect_map(entries)
+    }
+}
 
 struct ShortcutMapVisitor;
 
